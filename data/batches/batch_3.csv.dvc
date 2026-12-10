@@ -1,0 +1,5 @@
+outs:
+- md5: f40d86fc5211a377b76a3d8560818486
+  size: 139727
+  hash: md5
+  path: batch_3.csv

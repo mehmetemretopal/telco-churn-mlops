@@ -14,3 +14,5 @@ mlflow.db
 !data/raw/.gitkeep
 /models/*
 !models/.gitkeep
+# Drift raporlari (yeniden uretilebilir)
+reports/
