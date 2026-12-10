@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telco Churn Tahmini</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #646d7e; --line: #dfe3ea;
+    --accent: #2f6fdb; --accent-text: #ffffff; --good: #1f8a4c; --bad: #c8382f; --warn: #b7791f;
+    --field: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --card: #1b2029; --text: #e6e9ef; --muted: #9aa3b2; --line: #2c3340;
+      --accent: #5b8ff0; --accent-text: #0d1117; --good: #4cc27f; --bad: #f0706a; --warn: #e2a64a;
+      --field: #141820;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+           flex-wrap: wrap; padding: 18px 24px; border-bottom: 1px solid var(--line); background: var(--card); }
+  h1 { font-size: 19px; margin: 0; }
+  .status { font-size: 13px; color: var(--muted); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
+  .dot.ok { background: var(--good); } .dot.err { background: var(--bad); }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px;
+         display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 18px; }
+  legend { font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em;
+           color: var(--muted); margin-bottom: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  select, input { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line);
+                  border-radius: 6px; padding: 7px 9px; min-width: 0; }
+  select:disabled { opacity: .6; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font: inherit; border-radius: 6px; padding: 8px 14px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--field); color: var(--text); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .result { text-align: center; }
+  .pct { font-size: 46px; font-weight: 700; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 12px 0 8px; }
+  .bar > div { height: 100%; width: 0; background: var(--muted); transition: width .4s, background .4s; }
+  .verdict { font-weight: 600; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .err-msg { color: var(--bad); font-size: 13px; white-space: pre-wrap; text-align: left; }
+  .hint { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Telco müşteri kaybı (churn) tahmini</h1>
+  <div class="status">
+    <span id="health"><span class="dot"></span>API kontrol ediliyor…</span>
+    <button id="reload" type="button" title="Registry'deki champion alias'ının gösterdiği modeli yeniden yükler">Modeli yeniden yükle</button>
+  </div>
+</header>
+
+<main>
+  <form id="form" class="card">
+    <div class="row" style="margin-bottom:18px">
+      <span class="muted" style="align-self:center">Hazır örnek:</span>
+      <button type="button" data-preset="risky">Riskli müşteri</button>
+      <button type="button" data-preset="loyal">Sadık müşteri</button>
+    </div>
+
+    <fieldset>
+      <legend>Müşteri</legend>
+      <div class="grid" id="g-customer"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Hizmetler</legend>
+      <div class="grid" id="g-services"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Sözleşme ve ödeme</legend>
+      <div class="grid" id="g-billing"></div>
+      <p class="hint">Toplam ücret boş bırakılırsa model eksik değeri kendisi doldurur.</p>
+    </fieldset>
+
+    <button class="primary" type="submit" id="submit">Tahmin et</button>
+  </form>
+
+  <aside class="side">
+    <div class="card result">
+      <div class="muted">Ayrılma olasılığı</div>
+      <div class="pct" id="pct">–</div>
+      <div class="bar"><div id="barfill"></div></div>
+      <div class="verdict" id="verdict">Formu doldurup “Tahmin et”e basın.</div>
+      <div class="muted" id="meta"></div>
+      <div class="err-msg" id="error"></div>
+    </div>
+    <div class="card muted">
+      Model, MLflow Model Registry'de <b>champion</b> alias'ının gösterdiği sürümdür.
+      Alias değişirse “Modeli yeniden yükle” ile servis durmadan yeni sürüme geçilir.
+      API dokümantasyonu: <a href="/docs" style="color:var(--accent)">/docs</a>
+    </div>
+  </aside>
+</main>
+
+<script>
+const YN = ["Yes", "No"];
+const NET = ["Yes", "No", "No internet service"];
+const FIELDS = [
+  // [anahtar, etiket, grup, tür/seçenekler]
+  ["gender", "Cinsiyet", "customer", ["Female", "Male"]],
+  ["SeniorCitizen", "65 yaş üstü", "customer", [["0", "Hayır"], ["1", "Evet"]]],
+  ["Partner", "Eşi/partneri var", "customer", YN],
+  ["Dependents", "Bakmakla yükümlü olduğu kişi", "customer", YN],
+  ["tenure", "Abonelik süresi (ay)", "customer", {type: "number", min: 0, max: 100, step: 1}],
+  ["PhoneService", "Telefon hizmeti", "services", YN],
+  ["MultipleLines", "Birden fazla hat", "services", ["Yes", "No", "No phone service"]],
+  ["InternetService", "İnternet", "services", ["DSL", "Fiber optic", "No"]],
+  ["OnlineSecurity", "Çevrim içi güvenlik", "services", NET],
+  ["OnlineBackup", "Çevrim içi yedekleme", "services", NET],
+  ["DeviceProtection", "Cihaz koruma", "services", NET],
+  ["TechSupport", "Teknik destek", "services", NET],
+  ["StreamingTV", "TV yayını", "services", NET],
+  ["StreamingMovies", "Film yayını", "services", NET],
+  ["Contract", "Sözleşme", "billing", ["Month-to-month", "One year", "Two year"]],
+  ["PaperlessBilling", "Kağıtsız fatura", "billing", YN],
+  ["PaymentMethod", "Ödeme yöntemi", "billing",
+    ["Electronic check", "Mailed check", "Bank transfer (automatic)", "Credit card (automatic)"]],
+  ["MonthlyCharges", "Aylık ücret ($)", "billing", {type: "number", min: 0, step: 0.05}],
+  ["TotalCharges", "Toplam ücret ($)", "billing", {type: "number", min: 0, step: 0.05, optional: true}],
+];
+const INTERNET_DEPENDENT = ["OnlineSecurity", "OnlineBackup", "DeviceProtection", "TechSupport", "StreamingTV", "StreamingMovies"];
+const PRESETS = {
+  risky: {gender: "Female", SeniorCitizen: "0", Partner: "Yes", Dependents: "No", tenure: 5,
+    PhoneService: "Yes", MultipleLines: "No", InternetService: "Fiber optic", OnlineSecurity: "No",
+    OnlineBackup: "No", DeviceProtection: "No", TechSupport: "No", StreamingTV: "Yes",
+    StreamingMovies: "Yes", Contract: "Month-to-month", PaperlessBilling: "Yes",
+    PaymentMethod: "Electronic check", MonthlyCharges: 95.5, TotalCharges: 480},
+  loyal: {gender: "Male", SeniorCitizen: "0", Partner: "Yes", Dependents: "Yes", tenure: 60,
+    PhoneService: "Yes", MultipleLines: "Yes", InternetService: "DSL", OnlineSecurity: "Yes",
+    OnlineBackup: "Yes", DeviceProtection: "Yes", TechSupport: "Yes", StreamingTV: "No",
+    StreamingMovies: "No", Contract: "Two year", PaperlessBilling: "No",
+    PaymentMethod: "Bank transfer (automatic)", MonthlyCharges: 65.0, TotalCharges: 3900},
+};
+
+const $ = (id) => document.getElementById(id);
+const form = $("form");
+
+for (const [key, label, group, spec] of FIELDS) {
+  const wrap = document.createElement("label");
+  wrap.textContent = label;
+  let el;
+  if (Array.isArray(spec)) {
+    el = document.createElement("select");
+    for (const opt of spec) {
+      const [value, text] = Array.isArray(opt) ? opt : [opt, opt];
+      el.add(new Option(text, value));
+    }
+  } else {
+    el = document.createElement("input");
+    Object.assign(el, {type: spec.type, min: spec.min, step: spec.step});
+    if (spec.max !== undefined) el.max = spec.max;
+    el.required = !spec.optional;
+    if (spec.optional) el.placeholder = "boş bırakılabilir";
+  }
+  el.name = key; el.id = "f-" + key;
+  wrap.appendChild(el);
+  $("g-" + group).appendChild(wrap);
+}
+
+function syncDependencies() {
+  const phone = form.PhoneService.value === "Yes";
+  const ml = form.MultipleLines;
+  ml.disabled = !phone;
+  if (!phone) ml.value = "No phone service";
+  else if (ml.value === "No phone service") ml.value = "No";
+
+  const net = form.InternetService.value !== "No";
+  for (const k of INTERNET_DEPENDENT) {
+    const el = form[k];
+    el.disabled = !net;
+    if (!net) el.value = "No internet service";
+    else if (el.value === "No internet service") el.value = "No";
+  }
+}
+form.PhoneService.addEventListener("change", syncDependencies);
+form.InternetService.addEventListener("change", syncDependencies);
+
+function applyPreset(name) {
+  for (const [k, v] of Object.entries(PRESETS[name])) form[k].value = v;
+  syncDependencies();
+}
+document.querySelectorAll("[data-preset]").forEach((b) =>
+  b.addEventListener("click", () => applyPreset(b.dataset.preset)));
+applyPreset("risky");
+
+function payload() {
+  const body = {};
+  for (const [key, , , spec] of FIELDS) {
+    const v = form[key].value;
+    if (key === "SeniorCitizen" || key === "tenure") body[key] = parseInt(v, 10);
+    else if (!Array.isArray(spec)) body[key] = v === "" ? null : parseFloat(v);
+    else body[key] = v;
+  }
+  return body;
+}
+
+function showError(msg) {
+  $("error").textContent = msg;
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  showError("");
+  $("submit").disabled = true;
+  try {
+    const r = await fetch("/predict", {method: "POST", headers: {"Content-Type": "application/json"},
+                                       body: JSON.stringify(payload())});
+    const data = await r.json();
+    if (!r.ok) {
+      const detail = Array.isArray(data.detail)
+        ? data.detail.map((d) => `${d.loc.at(-1)}: ${d.msg}`).join("\n") : data.detail;
+      throw new Error(detail || r.statusText);
+    }
+    const p = data.churn_probability;
+    $("pct").textContent = (p * 100).toFixed(1) + "%";
+    const color = p >= 0.5 ? "var(--bad)" : p >= 0.3 ? "var(--warn)" : "var(--good)";
+    Object.assign($("barfill").style, {width: (p * 100) + "%", background: color});
+    $("verdict").textContent = data.churn_prediction ? "Ayrılma riski yüksek" : "Ayrılma riski düşük";
+    $("verdict").style.color = color;
+    $("meta").textContent = `Model sürümü: v${data.model_version}`;
+  } catch (err) {
+    showError("Tahmin alınamadı:\n" + err.message);
+  } finally {
+    $("submit").disabled = false;
+  }
+});
+
+async function checkHealth() {
+  try {
+    const r = await fetch("/health");
+    const d = await r.json();
+    $("health").innerHTML = `<span class="dot ok"></span>API çalışıyor · ${d.model_name} v${d.model_version ?? "?"}`;
+  } catch {
+    $("health").innerHTML = `<span class="dot err"></span>API'ye ulaşılamıyor`;
+  }
+}
+$("reload").addEventListener("click", async () => {
+  $("reload").disabled = true;
+  try {
+    const r = await fetch("/reload", {method: "POST"});
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+  } catch (err) {
+    showError("Model yeniden yüklenemedi:\n" + err.message);
+  } finally {
+    $("reload").disabled = false;
+    checkHealth();
+  }
+});
+checkHealth();
+</script>
+</body>
+</html>
