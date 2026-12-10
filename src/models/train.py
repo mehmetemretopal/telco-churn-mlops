@@ -1,31 +1,40 @@
 import argparse
+import os
 import subprocess
 
 import mlflow
-import mlflow.sklearn
 import pandas as pd
 import yaml
 from mlflow.models import infer_signature
+from mlflow.sklearn import log_model as log_sklearn_model
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.metrics import (
+    accuracy_score,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
 from sklearn.pipeline import Pipeline
 
-from src.features.preprocess import FEATURES, build_preprocessor
+from src.features.preprocess import build_preprocessor
 
-CFG = yaml.safe_load(open("configs/params.yaml"))
+with open("configs/params.yaml") as f:
+    CFG = yaml.safe_load(f)
 TARGET = CFG["split"]["target"]
-TRACKING_URI = "sqlite:///mlflow.db"
+TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI","sqlite:///mlflow.db")
 EXPERIMENT = "telco-churn"
 MODEL_NAME = "telco-churn"
 BASE_TRUSTED_TYPES = ["numpy.dtype", "src.features.preprocess.clean"]
+#decision tree : random forest kullanarak eğitim yapılıyor
 EXTRA_TRUSTED_TYPES = {"random_forest": ["sklearn.tree._tree.Tree"]}
 
 
 def git_commit() -> str:
     try:
         return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
-    except Exception:
+    except (subprocess.CalledProcessError, OSError):
         return "unknown"
 
 
@@ -40,6 +49,7 @@ def make_model(model_type: str, seed: int):
 
 def main():
     ap = argparse.ArgumentParser()
+    #hangi veri ile eğitildiğini belirler
     ap.add_argument("--batches", nargs="+", default=["batch_1"])
     ap.add_argument("--model-type", default=CFG["train"]["model_type"])
     ap.add_argument("--run-name", default=None)
@@ -53,12 +63,15 @@ def main():
     X_train, y_train = train_df.drop(columns=[TARGET]), (train_df[TARGET] == "Yes").astype(int)
     X_test, y_test = test_df.drop(columns=[TARGET]), (test_df[TARGET] == "Yes").astype(int)
 
+    ##modelin eğitildiği pipeline
     model = Pipeline([
         ("preprocess", build_preprocessor()),
         ("model", make_model(args.model_type, seed)),
     ])
 
+    #MLFlow
     mlflow.set_tracking_uri(TRACKING_URI)
+    #aktif experiment e yeni geleni ekleyecek
     mlflow.set_experiment(EXPERIMENT)
 
     with mlflow.start_run(run_name=args.run_name):
@@ -84,10 +97,13 @@ def main():
             "accuracy": accuracy_score(y_test, pred),
         }
         mlflow.log_metrics(metrics)
-
+    #signature :  Modelin çalışmak için hangi veri tiplerini beklediğini ve sonuç olarak ne üreteceğini açıklar.
         signature = infer_signature(X_train, pred)
         trusted = BASE_TRUSTED_TYPES + EXTRA_TRUSTED_TYPES.get(args.model_type, [])
-        mlflow.sklearn.log_model(
+        
+        ##Eğitilmiş ve doğrulanmış bir modelin, ekip içinde paylaşılabilmesi ve canlı sistemlere dağıtılabilmesi için merkezi bir depoya (Model Registry) versiyonlanarak kaydedilmesidir.
+        
+        log_sklearn_model(
     model,
     name="model",
     signature=signature,

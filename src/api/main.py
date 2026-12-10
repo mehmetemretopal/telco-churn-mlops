@@ -2,10 +2,10 @@ import os
 from contextlib import asynccontextmanager
 
 import mlflow
-import mlflow.sklearn
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from mlflow import MlflowClient
+from mlflow.sklearn import load_model as load_sklearn_model
 
 from src.api.schemas import Customer, Prediction
 
@@ -21,7 +21,7 @@ def load_model() -> None:
     """Registry'deki alias'in gosterdigi model surumunu yukler."""
     mlflow.set_tracking_uri(TRACKING_URI)
     version = MlflowClient().get_model_version_by_alias(MODEL_NAME, MODEL_ALIAS).version
-    state["model"] = mlflow.sklearn.load_model(f"models:/{MODEL_NAME}@{MODEL_ALIAS}")
+    state["model"] = load_sklearn_model(f"models:/{MODEL_NAME}@{MODEL_ALIAS}")
     state["version"] = str(version)
 
 
