@@ -1,9 +1,11 @@
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import mlflow
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from mlflow import MlflowClient
 from mlflow.sklearn import load_model as load_sklearn_model
 
@@ -13,6 +15,7 @@ TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db")
 MODEL_NAME = os.getenv("MODEL_NAME", "telco-churn")
 MODEL_ALIAS = os.getenv("MODEL_ALIAS", "champion")
 THRESHOLD = float(os.getenv("THRESHOLD", "0.5"))
+STATIC_DIR = Path(__file__).parent / "static"
 
 state: dict = {}
 
@@ -33,6 +36,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Telco Churn API", version="1.0.0", lifespan=lifespan)
+
+
+@app.get("/", include_in_schema=False)
+def ui():
+    """Tahmin formu (basit web arayuzu)."""
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/health")

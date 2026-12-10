@@ -69,3 +69,10 @@ def test_reload(client):
     r = client.post("/reload")
     assert r.status_code == 200
     assert r.json() == {"status": "reloaded", "model_version": "test"}
+
+
+def test_arayuz_sayfasi(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "text/html" in r.headers["content-type"]
+    assert "/predict" in r.text
