@@ -1,0 +1,7 @@
+# CI (Linux) icin: requirements.txt Windows'a ozel paketler (pywin32) icerdigi icin kullanilmaz
+-r requirements-api.txt
+PyYAML==6.0.3
+evidently==0.7.23
+pytest==9.2.0
+httpx==0.28.1
+ruff==0.17.5

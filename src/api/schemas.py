@@ -1,6 +1,5 @@
-from typing import Optional
-
 from pydantic import BaseModel, ConfigDict, Field
+
 
 #girdi doğrulama gereksinimini (FR6) karşılar.
 class Customer(BaseModel):
@@ -38,7 +37,7 @@ class Customer(BaseModel):
     PaperlessBilling: str
     PaymentMethod: str
     MonthlyCharges: float = Field(ge=0)
-    TotalCharges: Optional[float] = Field(default=None, ge=0)  # veri setinde bos olabiliyor
+    TotalCharges: float | None = Field(default=None, ge=0)  # veri setinde bos olabiliyor
 
 
 class Prediction(BaseModel):

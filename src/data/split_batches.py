@@ -4,7 +4,8 @@ import pandas as pd
 import yaml
 from sklearn.model_selection import train_test_split
 
-P = yaml.safe_load(open("configs/params.yaml"))["split"]
+with open("configs/params.yaml") as f:
+    P = yaml.safe_load(f)["split"]
 RAW = Path("data/raw/Telco-Customer-Churn.csv")
 OUT = Path("data/batches")
 OUT.mkdir(parents=True, exist_ok=True)
