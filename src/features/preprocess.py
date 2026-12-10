@@ -22,16 +22,19 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_preprocessor() -> Pipeline:
+    #ML modellerinin eğitimindeki birden fazla işlemi tek bir pipe ta toplar
     numeric = Pipeline([
         ("impute", SimpleImputer(strategy="median")),
         ("scale", StandardScaler()),
     ])
+    #one hot encoder : categorik sutunları numeric hale cevirir
     categorical = OneHotEncoder(handle_unknown="ignore")
     column_transformer = ColumnTransformer([
         ("num", numeric, NUMERIC),
         ("cat", categorical, CATEGORICAL),
     ])
     return Pipeline([
+        #Function Transformer verileri normal dağılıma dönüştürmek için kullanılır
         ("clean", FunctionTransformer(clean)),
         ("columns", column_transformer),
     ])

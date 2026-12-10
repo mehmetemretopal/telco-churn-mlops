@@ -3,16 +3,57 @@
 End-to-end MLOps pipeline for customer churn prediction.
 
 ## Technologies
-Go · DVC · MLflow · FastAPI · Docker · GitHub Actions · Evidently
+DVC · MLflow · FastAPI · Docker · GitHub Actions · Evidently
 
 ## Installation
-python -m venv .venv && source .venv/bin/activate
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+dvc pull                                            # data/raw + data/batches
+```
+
+> pandas is pinned to 2.3.3 because Evidently 0.7.x does not work with pandas 3.
+
+## Usage
+```bash
+# 1. Split data (test_holdout + batch_1/2/3, stratified)
+python -m src.data.split_batches
+
+# 2. Train and register in MLflow (sqlite:///mlflow.db)
+python -m src.models.train --batches batch_1 --register
+python -m src.models.train --batches batch_1 batch_2 --register
+mlflow ui --backend-store-uri sqlite:///mlflow.db
+
+# 3. Point the champion alias at a version (rollback = point it back)
+python -m src.models.set_alias --version 2
+
+# 4. API
+uvicorn src.api.main:app --reload            # http://localhost:8000/docs
+curl -X POST localhost:8000/reload           # reload after an alias change
+
+# 5. Docker (MLflow server + API)
+docker compose up --build
+# Register a model in the container's MLflow:
+MLFLOW_TRACKING_URI=http://localhost:5000 python -m src.models.train --batches batch_1 batch_2 --register
+MLFLOW_TRACKING_URI=http://localhost:5000 python -m src.models.set_alias --version 1
+
+# 6. Drift monitoring (reference: batch_1+batch_2, new: batch_3)
+python -m src.monitoring.drift                    # reports/drift_batch_3.html + .json
+python -m src.monitoring.drift --simulate-drift   # demo with synthetic drift
+python -m src.monitoring.drift --fail-on-drift    # exit code 1 when dataset drift is detected
+
+# Tests
+pytest -q && ruff check src tests
+```
+
+## CI/CD
+`.github/workflows/ci.yml` runs on every push to main and every PR: ruff + pytest (synthetic data, no DVC
+or MLflow needed) → Docker image build and import check. On Linux it installs `requirements-ci.txt`.
 
 ## Status
 - [x] Project skeleton
-- [ ] Data splitting and DVC
-- [ ] Training pipeline + MLflow
-- [ ] API + Docker
-- [ ] CI/CD
-- [ ] Monitoring (drift)
+- [x] Data splitting and DVC
+- [x] Training pipeline + MLflow
+- [x] API + Docker
+- [x] CI/CD
+- [x] Monitoring (drift)
