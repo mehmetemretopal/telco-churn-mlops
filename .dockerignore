@@ -1,8 +1,6 @@
 .venv/
 .git/
 data/
-models/
-notebooks/
 mlruns/
 mlartifacts/
 mlflow.db
