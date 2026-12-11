@@ -3,16 +3,13 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .env
+.ruff_cache/
+.pytest_cache/
 
 # MLflow
 mlruns/
 mlartifacts/
 mlflow.db
 
-# DVC takip edeceği veriler (DVC kendi .gitignore'unu ekler, burası ek güvence)
-/data/processed/*
-!data/raw/.gitkeep
-/models/*
-!models/.gitkeep
 # Drift raporlari (yeniden uretilebilir)
 reports/

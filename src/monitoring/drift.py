@@ -86,14 +86,16 @@ def model_performance(current: pd.DataFrame) -> dict:
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db"))
     version = MlflowClient().get_model_version_by_alias(name, alias).version
     model = load_model(f"models:/{name}@{alias}")
+    if model is None:
+        raise RuntimeError(f"Model yuklenemedi: models:/{name}@{alias}")
     y = (current[TARGET] == "Yes").astype(int)
     proba = model.predict_proba(current.drop(columns=[TARGET]))[:, 1]
     pred = (proba >= 0.5).astype(int)
     return {
         "model_version": str(version),
-        "f1": round(f1_score(y, pred), 4),
-        "recall": round(recall_score(y, pred), 4),
-        "roc_auc": round(roc_auc_score(y, proba), 4),
+        "f1": round(float(f1_score(y, pred)), 4),
+        "recall": round(float(recall_score(y, pred)), 4),
+        "roc_auc": round(float(roc_auc_score(y, proba)), 4),
     }
 
 
