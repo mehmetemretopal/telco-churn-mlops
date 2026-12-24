@@ -6,6 +6,12 @@ split:
   batch2_rows: 1500
   target: Churn
 
+features:
+  # Modelden cikarilan ham sutunlar. MonthlyCharges hizmetlerden %99.9 belirleniyor (R^2=0.9988);
+  # modelde kalinca katsayisi eksi cikiyor ve arayuzde fiyat artinca risk dusuyormus gibi davraniyordu.
+  # Arayuz aylik ucreti yine sorar ve TotalCharges = tenure * MonthlyCharges olarak hesaplar.
+  exclude: [MonthlyCharges]
+
 train:
   seed: 42
   model_type: logistic_regression   # logistic_regression | random_forest

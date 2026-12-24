@@ -18,7 +18,8 @@ from sklearn.metrics import (
 )
 from sklearn.pipeline import Pipeline
 
-from src.features.preprocess import build_preprocessor
+from src.features.preprocess import FEATURES, build_preprocessor
+from src.models.importance import build_report, log_report
 
 with open("configs/params.yaml") as f:
     CFG = yaml.safe_load(f)
@@ -26,7 +27,12 @@ TARGET = CFG["split"]["target"]
 TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI","sqlite:///mlflow.db")
 EXPERIMENT = "telco-churn"
 MODEL_NAME = "telco-churn"
-BASE_TRUSTED_TYPES = ["numpy.dtype", "src.features.preprocess.clean"]
+BASE_TRUSTED_TYPES = [
+    "numpy.dtype",
+    "src.features.preprocess.clean",
+    "src.features.preprocess.fill_total_charges",
+]
+EXCLUDED = CFG.get("features", {}).get("exclude", [])
 #decision tree : random forest kullanarak eğitim yapılıyor
 EXTRA_TRUSTED_TYPES = {"random_forest": ["sklearn.tree._tree.Tree"]}
 
@@ -65,7 +71,7 @@ def main():
 
     ##modelin eğitildiği pipeline
     model = Pipeline([
-        ("preprocess", build_preprocessor()),
+        ("preprocess", build_preprocessor([f for f in FEATURES if f not in EXCLUDED])),
         ("model", make_model(args.model_type, seed)),
     ])
 
@@ -81,6 +87,7 @@ def main():
             "n_train_rows": len(train_df),
             "n_test_rows": len(test_df),
             "seed": seed,
+            "excluded_features": ",".join(EXCLUDED) or "none",
             **CFG["train"][args.model_type],
         })
         mlflow.set_tags({"git_commit": git_commit()})
@@ -97,6 +104,8 @@ def main():
             "accuracy": accuracy_score(y_test, pred),
         }
         mlflow.log_metrics(metrics)
+        # Ozellik onemi + ablasyon: API /importance ve arayuzdeki tablo bunu okur
+        log_report(build_report(model, X_train, y_train, X_test, y_test, seed=seed))
     #signature :  Modelin çalışmak için hangi veri tiplerini beklediğini ve sonuç olarak ne üreteceğini açıklar.
         signature = infer_signature(X_train, pred)
         trusted = BASE_TRUSTED_TYPES + EXTRA_TRUSTED_TYPES.get(args.model_type, [])

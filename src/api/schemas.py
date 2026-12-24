@@ -1,23 +1,23 @@
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
+
+CUSTOMER_EXAMPLE: dict[str, Any] = {
+    "gender": "Female", "SeniorCitizen": 0, "Partner": "Yes",
+    "Dependents": "No", "tenure": 5, "PhoneService": "Yes",
+    "MultipleLines": "No", "InternetService": "Fiber optic",
+    "OnlineSecurity": "No", "OnlineBackup": "No",
+    "DeviceProtection": "No", "TechSupport": "No",
+    "StreamingTV": "Yes", "StreamingMovies": "Yes",
+    "Contract": "Month-to-month", "PaperlessBilling": "Yes",
+    "PaymentMethod": "Electronic check",
+    "MonthlyCharges": 95.5, "TotalCharges": 480.0,
+}
 
 
 #girdi doğrulama gereksinimini (FR6) karşılar.
 class Customer(BaseModel):
-    model_config = ConfigDict(
-        json_schema_extra={
-            "example": {
-                "gender": "Female", "SeniorCitizen": 0, "Partner": "Yes",
-                "Dependents": "No", "tenure": 5, "PhoneService": "Yes",
-                "MultipleLines": "No", "InternetService": "Fiber optic",
-                "OnlineSecurity": "No", "OnlineBackup": "No",
-                "DeviceProtection": "No", "TechSupport": "No",
-                "StreamingTV": "Yes", "StreamingMovies": "Yes",
-                "Contract": "Month-to-month", "PaperlessBilling": "Yes",
-                "PaymentMethod": "Electronic check",
-                "MonthlyCharges": 95.5, "TotalCharges": 480.0,
-            }
-        }
-    )
+    model_config = ConfigDict(json_schema_extra={"example": CUSTOMER_EXAMPLE})
 
     gender: str
     SeniorCitizen: int = Field(ge=0, le=1)
