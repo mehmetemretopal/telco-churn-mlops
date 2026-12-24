@@ -38,6 +38,7 @@
   select, input { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line);
                   border-radius: 6px; padding: 7px 9px; min-width: 0; }
   select:disabled { opacity: .6; }
+  input[readonly] { opacity: .75; cursor: default; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   button { font: inherit; border-radius: 6px; padding: 8px 14px; cursor: pointer;
            border: 1px solid var(--line); background: var(--field); color: var(--text); }
@@ -52,6 +53,21 @@
   .muted { color: var(--muted); font-size: 13px; }
   .err-msg { color: var(--bad); font-size: 13px; white-space: pre-wrap; text-align: left; }
   .hint { font-size: 12px; color: var(--muted); }
+  details.more { border-top: 1px solid var(--line); padding-top: 12px; margin-bottom: 18px; }
+  details.more > summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  details.more.plain > summary { display: none; }
+  details.more.plain { border: 0; padding: 0; }
+  .wide { grid-column: 1 / -1; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; }
+  tr.low td { color: var(--muted); }
+  .ibar { height: 8px; border-radius: 4px; background: var(--accent); min-width: 1px; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
+  .tables { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; margin-top: 12px; }
+  @media (max-width: 860px) { .tables { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -71,6 +87,12 @@
       <button type="button" data-preset="loyal">Sadık müşteri</button>
     </div>
 
+    <fieldset id="fs-main" hidden>
+      <legend>Temel bilgiler — modelin kararını en çok etkileyenler</legend>
+      <div class="grid" id="g-main"></div>
+    </fieldset>
+    <details class="more plain" id="more" open>
+    <summary id="more-sum"></summary>
     <fieldset>
       <legend>Müşteri</legend>
       <div class="grid" id="g-customer"></div>
@@ -82,8 +104,9 @@
     <fieldset>
       <legend>Sözleşme ve ödeme</legend>
       <div class="grid" id="g-billing"></div>
-      <p class="hint">Toplam ücret boş bırakılırsa model eksik değeri kendisi doldurur.</p>
     </fieldset>
+    </details>
+    <p class="hint">Toplam ücret, abonelik süresi × aylık ücret olarak otomatik hesaplanır.</p>
 
     <button class="primary" type="submit" id="submit">Tahmin et</button>
   </form>
@@ -103,6 +126,31 @@
       API dokümantasyonu: <a href="/docs" style="color:var(--accent)">/docs</a>
     </div>
   </aside>
+
+  <section class="card wide" id="imp-card" hidden>
+    <h2>Özelliklerin modele etkisi</h2>
+    <div class="muted" id="imp-meta"></div>
+    <div class="tables">
+      <div>
+        <table id="imp-table">
+          <thead><tr><th>#</th><th>Özellik</th><th class="num">AUC düşüşü</th><th class="num">Pay</th><th style="width:30%"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div>
+        <table id="abl-table">
+          <thead><tr><th>İlk k özellik</th><th class="num">ROC-AUC</th><th class="num">Fark</th><th class="num">F1</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="hint" id="excluded-note" hidden></p>
+        <p class="hint">Özellikler önem sırasına dizilip model yalnızca ilk k tanesiyle yeniden eğitildi
+          (aynı eğitim verisi, aynı test seti). Fark: tüm özellikli modele göre AUC değişimi.</p>
+      </div>
+    </div>
+    <p class="hint">Permutation importance: bir özelliğin değerleri test setinde rastgele karıştırıldığında
+      ROC-AUC'nin ortalama ne kadar düştüğü (± standart sapma). Birbiriyle ilişkili özellikler
+      (ör. abonelik süresi ve toplam ücret) etkiyi paylaştığı için tek tek olduğundan düşük görünebilir.</p>
+  </section>
 </main>
 
 <script>
@@ -129,7 +177,7 @@ const FIELDS = [
   ["PaymentMethod", "Ödeme yöntemi", "billing",
     ["Electronic check", "Mailed check", "Bank transfer (automatic)", "Credit card (automatic)"]],
   ["MonthlyCharges", "Aylık ücret ($)", "billing", {type: "number", min: 0, step: 0.05}],
-  ["TotalCharges", "Toplam ücret ($)", "billing", {type: "number", min: 0, step: 0.05, optional: true}],
+  ["TotalCharges", "Toplam ücret ($) — süre × aylık", "billing", {type: "number", min: 0, step: 0.01, readonly: true}],
 ];
 const INTERNET_DEPENDENT = ["OnlineSecurity", "OnlineBackup", "DeviceProtection", "TechSupport", "StreamingTV", "StreamingMovies"];
 const PRESETS = {
@@ -137,16 +185,21 @@ const PRESETS = {
     PhoneService: "Yes", MultipleLines: "No", InternetService: "Fiber optic", OnlineSecurity: "No",
     OnlineBackup: "No", DeviceProtection: "No", TechSupport: "No", StreamingTV: "Yes",
     StreamingMovies: "Yes", Contract: "Month-to-month", PaperlessBilling: "Yes",
-    PaymentMethod: "Electronic check", MonthlyCharges: 95.5, TotalCharges: 480},
+    PaymentMethod: "Electronic check", MonthlyCharges: 95.5},
   loyal: {gender: "Male", SeniorCitizen: "0", Partner: "Yes", Dependents: "Yes", tenure: 60,
     PhoneService: "Yes", MultipleLines: "Yes", InternetService: "DSL", OnlineSecurity: "Yes",
     OnlineBackup: "Yes", DeviceProtection: "Yes", TechSupport: "Yes", StreamingTV: "No",
     StreamingMovies: "No", Contract: "Two year", PaperlessBilling: "No",
-    PaymentMethod: "Bank transfer (automatic)", MonthlyCharges: 65.0, TotalCharges: 3900},
+    PaymentMethod: "Bank transfer (automatic)", MonthlyCharges: 65.0},
 };
 
 const $ = (id) => document.getElementById(id);
 const form = $("form");
+const CORE_SHARE = 0.90;  // toplam etkinin bu kadarini olusturan alanlar "Temel bilgiler"de
+const LABEL = Object.fromEntries(FIELDS.map(([k, l]) => [k, l]));
+// Hesaplanan alan -> hesaplamak icin gereken alanlar (temel bolumde birlikte gosterilir)
+const DERIVED = {TotalCharges: ["tenure", "MonthlyCharges"]};
+const WRAP = {};
 
 for (const [key, label, group, spec] of FIELDS) {
   const wrap = document.createElement("label");
@@ -162,11 +215,13 @@ for (const [key, label, group, spec] of FIELDS) {
     el = document.createElement("input");
     Object.assign(el, {type: spec.type, min: spec.min, step: spec.step});
     if (spec.max !== undefined) el.max = spec.max;
-    el.required = !spec.optional;
-    if (spec.optional) el.placeholder = "boş bırakılabilir";
+    el.required = !spec.readonly;
+    el.readOnly = !!spec.readonly;
+    if (spec.readonly) el.tabIndex = -1;
   }
   el.name = key; el.id = "f-" + key;
   wrap.appendChild(el);
+  WRAP[key] = wrap;
   $("g-" + group).appendChild(wrap);
 }
 
@@ -188,9 +243,22 @@ function syncDependencies() {
 form.PhoneService.addEventListener("change", syncDependencies);
 form.InternetService.addEventListener("change", syncDependencies);
 
+// Veride TotalCharges, bugune kadar odenen tutardir: tenure * MonthlyCharges (korelasyon 0.9996)
+function totalCharges() {
+  const t = parseInt(form.tenure.value, 10), m = parseFloat(form.MonthlyCharges.value);
+  return Number.isFinite(t) && Number.isFinite(m) ? Math.round(t * m * 100) / 100 : null;
+}
+function syncTotal() {
+  const v = totalCharges();
+  form.TotalCharges.value = v === null ? "" : v.toFixed(2);
+}
+form.tenure.addEventListener("input", syncTotal);
+form.MonthlyCharges.addEventListener("input", syncTotal);
+
 function applyPreset(name) {
   for (const [k, v] of Object.entries(PRESETS[name])) form[k].value = v;
   syncDependencies();
+  syncTotal();
 }
 document.querySelectorAll("[data-preset]").forEach((b) =>
   b.addEventListener("click", () => applyPreset(b.dataset.preset)));
@@ -200,7 +268,8 @@ function payload() {
   const body = {};
   for (const [key, , , spec] of FIELDS) {
     const v = form[key].value;
-    if (key === "SeniorCitizen" || key === "tenure") body[key] = parseInt(v, 10);
+    if (key === "TotalCharges") body[key] = totalCharges();
+    else if (key === "SeniorCitizen" || key === "tenure") body[key] = parseInt(v, 10);
     else if (!Array.isArray(spec)) body[key] = v === "" ? null : parseFloat(v);
     else body[key] = v;
   }
@@ -238,6 +307,82 @@ form.addEventListener("submit", async (e) => {
   }
 });
 
+function resetLayout() {
+  for (const [k, , group] of FIELDS) $("g-" + group).appendChild(WRAP[k]);
+  for (const g of ["customer", "services", "billing"]) $("g-" + g).closest("fieldset").hidden = false;
+  $("fs-main").hidden = true;
+  $("more").classList.add("plain");
+  $("more").open = true;
+  $("imp-card").hidden = true;
+}
+
+function applyImportance(rep) {
+  resetLayout();
+  const imp = rep.importance;
+  // Formu sadelestir: kumulatif payi CORE_SHARE'e ulasana kadar olan alanlar uste
+  const core = [];
+  let cum = 0;
+  for (const r of imp) {
+    if (cum >= CORE_SHARE || r.share <= 0) break;
+    core.push(r.feature); cum += r.share;
+  }
+  const main = [];
+  for (const f of core) {
+    for (const k of [...(DERIVED[f] ?? []), f]) {
+      if (!main.includes(k)) { main.push(k); $("g-main").appendChild(WRAP[k]); }
+    }
+  }
+  for (const g of ["customer", "services", "billing"]) {
+    $("g-" + g).closest("fieldset").hidden = $("g-" + g).children.length === 0;
+  }
+  const rest = FIELDS.length - main.length;
+  $("fs-main").hidden = false;
+  const more = $("more");
+  more.classList.remove("plain");
+  more.open = false;
+  $("more-sum").textContent =
+    `Diğer bilgiler — ${rest} alan, toplam etki payı %${((1 - cum) * 100).toFixed(1)} (varsayılan değerler kullanılır)`;
+
+  // Onem tablosu
+  const max = Math.max(...imp.map((r) => r.auc_drop), 1e-9);
+  $("imp-table").tBodies[0].innerHTML = imp.map((r, i) => `
+    <tr class="${core.includes(r.feature) ? "" : "low"}">
+      <td>${i + 1}</td>
+      <td>${LABEL[r.feature] ?? r.feature} ${core.includes(r.feature) ? "" : '<span class="tag">diğer</span>'}</td>
+      <td class="num">${r.auc_drop.toFixed(4)} ± ${r.std.toFixed(4)}</td>
+      <td class="num">%${(r.share * 100).toFixed(1)}</td>
+      <td><div class="ibar" style="width:${Math.max(r.auc_drop, 0) / max * 100}%"></div></td>
+    </tr>`).join("");
+
+  const full = rep.ablation.at(-1).roc_auc;
+  $("abl-table").tBodies[0].innerHTML = rep.ablation.map((a) => `
+    <tr title="${a.features.map((f) => LABEL[f] ?? f).join(", ")}">
+      <td>${a.k === imp.length ? `Tümü (${a.k})` : a.k}</td>
+      <td class="num">${a.roc_auc.toFixed(4)}</td>
+      <td class="num">${a.k === imp.length ? "–" : (a.roc_auc - full).toFixed(4)}</td>
+      <td class="num">${a.f1.toFixed(4)}</td>
+    </tr>`).join("");
+
+  const excluded = rep.excluded_features ?? [];
+  const sources = (k) => Object.keys(DERIVED).filter((d) => DERIVED[d].includes(k));
+  $("excluded-note").hidden = excluded.length === 0;
+  $("excluded-note").textContent = excluded.length === 0 ? "" : "Modelde kullanılmayan: " + excluded.map((k) =>
+    LABEL[k] + (sources(k).length ? ` (yalnızca ${sources(k).map((d) => LABEL[d].split(" — ")[0].replace(" ($)", "").toLowerCase()).join(", ")} hesabı için sorulur)` : "")
+  ).join("; ") + ".";
+
+  $("imp-meta").textContent =
+    `Model v${rep.model_version} · test seti ${rep.n_test_rows} müşteri · temel ROC-AUC ${rep.baseline_roc_auc.toFixed(4)} · ${rep.n_repeats} tekrar`;
+  $("imp-card").hidden = false;
+}
+
+async function loadImportance() {
+  try {
+    const r = await fetch("/importance");
+    if (r.ok) applyImportance(await r.json());
+    else resetLayout();
+  } catch { resetLayout(); /* rapor yoksa form tam haliyle kalir */ }
+}
+
 async function checkHealth() {
   try {
     const r = await fetch("/health");
@@ -257,9 +402,11 @@ $("reload").addEventListener("click", async () => {
   } finally {
     $("reload").disabled = false;
     checkHealth();
+    loadImportance();
   }
 });
 checkHealth();
+loadImportance();
 </script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,9 +8,12 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from mlflow import MlflowClient
+from mlflow.artifacts import download_artifacts
+from mlflow.exceptions import MlflowException
 from mlflow.sklearn import load_model as load_sklearn_model
 
 from src.api.schemas import Customer, Prediction
+from src.models.importance import ARTIFACT as IMPORTANCE_ARTIFACT
 
 TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db")
 MODEL_NAME = os.getenv("MODEL_NAME", "telco-churn")
@@ -23,9 +27,22 @@ state: dict = {}
 def load_model() -> None:
     """Registry'deki alias'in gosterdigi model surumunu yukler."""
     mlflow.set_tracking_uri(TRACKING_URI)
-    version = MlflowClient().get_model_version_by_alias(MODEL_NAME, MODEL_ALIAS).version
+    mv = MlflowClient().get_model_version_by_alias(MODEL_NAME, MODEL_ALIAS)
     state["model"] = load_sklearn_model(f"models:/{MODEL_NAME}@{MODEL_ALIAS}")
-    state["version"] = str(version)
+    state["version"] = str(mv.version)
+    state["importance"] = load_importance(mv.run_id)
+
+
+def load_importance(run_id: str | None) -> dict | None:
+    """Modelin run'indaki ozellik onemi raporu; eski surumlerde yoksa None."""
+    if run_id is None:
+        return None
+    try:
+        path = download_artifacts(run_id=run_id, artifact_path=IMPORTANCE_ARTIFACT)
+    except (MlflowException, OSError):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
 
 @asynccontextmanager
@@ -61,6 +78,19 @@ def predict(customer: Customer):
         churn_prediction=proba >= THRESHOLD,
         model_version=state["version"],
     )
+
+@app.get("/importance")
+def importance():
+    """Yuklu model surumunun ozellik onemi (permutation importance) ve ablasyon sonuclari."""
+    report = state.get("importance")
+    if report is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Bu model surumu icin ozellik onemi raporu yok "
+                   "(python -m src.models.importance --version N)",
+        )
+    return {"model_version": state.get("version"), **report}
+
 
 #/reload endpoint'i geri dönüş demosu için önemli: alias'ı değiştirince servis kapanmadan eski modele döner.
 @app.post("/reload")

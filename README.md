@@ -26,6 +26,8 @@ mlflow ui --backend-store-uri sqlite:///mlflow.db
 
 # 3. Point the champion alias at a version (rollback = point it back)
 python -m src.models.set_alias --version 2
+# Docker: alias must be set in the container's MLflow, --reload also refreshes the API
+#   PowerShell: $env:MLFLOW_TRACKING_URI="http://localhost:5000"; python -m src.models.set_alias --version 2 --reload
 
 # 4. API
 uvicorn src.api.main:app --reload            # http://localhost:8000/docs
@@ -42,6 +44,10 @@ python -m src.monitoring.drift                    # reports/drift_batch_3.html +
 python -m src.monitoring.drift --simulate-drift   # demo with synthetic drift
 python -m src.monitoring.drift --fail-on-drift    # exit code 1 when dataset drift is detected
 
+# 7. Feature importance (runs automatically during training; backfill for existing versions:)
+python -m src.models.importance --version 1      # logs feature_importance.json to the model's run
+curl localhost:8000/importance                   # served for the loaded model version
+
 # Tests
 pytest -q && ruff check src tests
 ```
@@ -57,3 +63,7 @@ or MLflow needed) → Docker image build and import check. On Linux it installs 
 - [x] API + Docker
 - [x] CI/CD
 - [x] Monitoring (drift)
+- [x] Feature importance (permutation importance + top-k ablation) and simplified UI
+- [x] MonthlyCharges excluded from the model (`configs/params.yaml: features.exclude`): it is 99.9% determined by
+      the services and got a negative coefficient. The UI still asks for it and computes TotalCharges = tenure × MonthlyCharges.
+      `clean()` still returns every raw column, so older registered versions keep loading (rollback works).

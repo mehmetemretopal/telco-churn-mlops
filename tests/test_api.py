@@ -4,11 +4,11 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
 import src.api.main as api
-from src.api.schemas import Customer
+from src.api.schemas import CUSTOMER_EXAMPLE
 from src.features.preprocess import build_preprocessor
 from tests.conftest import make_customers
 
-EXAMPLE = Customer.model_config["json_schema_extra"]["example"]
+EXAMPLE = CUSTOMER_EXAMPLE
 
 
 @pytest.fixture
@@ -22,6 +22,7 @@ def client(monkeypatch):
     def fake_load():
         api.state["model"] = model
         api.state["version"] = "test"
+        api.state["importance"] = None
 
     monkeypatch.setattr(api, "load_model", fake_load)
     with TestClient(api.app) as c:
@@ -76,3 +77,16 @@ def test_arayuz_sayfasi(client):
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
     assert "/predict" in r.text
+
+
+def test_importance_rapor_yoksa_404(client):
+    assert client.get("/importance").status_code == 404
+
+
+def test_importance(client):
+    api.state["importance"] = {"importance": [{"feature": "tenure", "auc_drop": 0.1, "std": 0.01,
+                                                "share": 1.0}], "ablation": []}
+    r = client.get("/importance")
+    assert r.status_code == 200
+    assert r.json()["model_version"] == "test"
+    assert r.json()["importance"][0]["feature"] == "tenure"
