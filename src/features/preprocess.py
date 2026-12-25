@@ -59,7 +59,7 @@ def build_preprocessor(features: Sequence[str] | None = None) -> Pipeline:
         ("cat", categorical, [c for c in used if c in CATEGORICAL]),
     ])
     return Pipeline([
-        #Function Transformer verileri normal dağılıma dönüştürmek için kullanılır
+        #FunctionTransformer kendi yazdığımız fonksiyonları (clean, fill_total_charges) pipeline adımına çevirir
         ("clean", FunctionTransformer(clean)),
         ("fill_total", FunctionTransformer(fill_total_charges)),
         ("columns", column_transformer),

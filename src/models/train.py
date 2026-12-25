@@ -33,7 +33,7 @@ BASE_TRUSTED_TYPES = [
     "src.features.preprocess.fill_total_charges",
 ]
 EXCLUDED = CFG.get("features", {}).get("exclude", [])
-#decision tree : random forest kullanarak eğitim yapılıyor
+#random forest karar ağaçlarından oluşur; skops'un modeli yükleyebilmesi için Tree tipine güvenilmesi gerekir
 EXTRA_TRUSTED_TYPES = {"random_forest": ["sklearn.tree._tree.Tree"]}
 
 

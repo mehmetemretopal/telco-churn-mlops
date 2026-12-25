@@ -25,9 +25,10 @@ python -m src.models.train --batches batch_1 batch_2 --register
 mlflow ui --backend-store-uri sqlite:///mlflow.db
 
 # 3. Point the champion alias at a version (rollback = point it back)
-python -m src.models.set_alias --version 2
-# Docker: alias must be set in the container's MLflow, --reload also refreshes the API
-#   PowerShell: $env:MLFLOW_TRACKING_URI="http://localhost:5000"; python -m src.models.set_alias --version 2 --reload
+python -m src.models.set_alias --list         # versions and aliases
+python -m src.models.set_alias --version 2    # move champion, then reload the API (--no-reload to skip)
+# Uses Docker's MLflow (localhost:5000) when it is running, otherwise sqlite:///mlflow.db;
+# override with --tracking-uri or MLFLOW_TRACKING_URI. The two registries have separate version numbers.
 
 # 4. API
 uvicorn src.api.main:app --reload            # http://localhost:8000/docs
@@ -37,7 +38,8 @@ curl -X POST localhost:8000/reload           # reload after an alias change
 docker compose up --build
 # Register a model in the container's MLflow:
 MLFLOW_TRACKING_URI=http://localhost:5000 python -m src.models.train --batches batch_1 batch_2 --register
-MLFLOW_TRACKING_URI=http://localhost:5000 python -m src.models.set_alias --version 1
+python -m src.models.set_alias --version 1
+#   PowerShell: $env:MLFLOW_TRACKING_URI="http://localhost:5000"; python -m src.models.train ... --register
 
 # 6. Drift monitoring (reference: batch_1+batch_2, new: batch_3)
 python -m src.monitoring.drift                    # reports/drift_batch_3.html + .json
